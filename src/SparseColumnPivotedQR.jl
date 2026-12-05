@@ -1067,6 +1067,10 @@ workspace on the symbolic is reused — steady-state calls allocate nothing
 Otherwise a fresh analyze is performed (and a new workspace lazily built)
 before refactoring.
 
+When `SparseMatricesCSR` is loaded, `A` can also be a `SparseMatrixCSR`.
+Each CSR call allocates a CSC conversion that preserves stored zeros in
+the sparsity pattern.
+
 The `drop_tol`, `adaptive_dense`, and `dense_threshold` keywords have the
 same meaning as in [`scpqr_factor`](@ref).
 

@@ -7,6 +7,20 @@ using SparseColumnPivotedQR
 using AMD  # trigger AMD extension
 using ForwardDiff
 
+struct CSRConversionProbe <: Number
+    value::Int
+end
+
+const csr_zero_calls = Ref(0)
+
+function Base.zero(::Type{CSRConversionProbe})
+    csr_zero_calls[] += 1
+    return CSRConversionProbe(0)
+end
+
+Base.iszero(x::CSRConversionProbe) = iszero(x.value)
+Base.:+(x::CSRConversionProbe, y::CSRConversionProbe) = CSRConversionProbe(x.value + y.value)
+
 # helper: convert CSC -> CSR
 to_csr(A::SparseMatrixCSC) = SparseMatrixCSR(transpose(sparse(transpose(A))))
 
@@ -54,6 +68,41 @@ function _dense_zeroalloc_case(::Type{T}, A64, n) where {T}
 end
 
 @testset "SparseMatrixCSR extension" begin
+
+    @testset "Stored zero updates (index base $index_base)" for index_base in (0, 1)
+        rows = [1, 2, 3, 2, 3, 1]
+        cols = [1, 2, 3, 1, 2, 3]
+        A0 = sparsecsr(Val(index_base), rows, cols, [2.0, 2.0, 2.0, 0.0, 0.0, 0.0], 3, 3)
+        A1 = sparsecsr(Val(index_base), rows, cols, [2.0, 3.0, 4.0, 1.0, 1.0, 1.0], 3, 3)
+        x = [1.0, 2.0, 3.0]
+        b1 = A1 * x
+
+        sym = scpqr_analyze(A0; ordering = :natural)
+        F = scpqr_factor(A1, sym)
+        @test rank(F) == 3
+        @test norm(A1 * (F \ b1) - b1) / norm(b1) < 100eps(Float64)
+
+        G = scpqr(A1; ordering = :natural)
+        sym = G.sym
+        @test scpqr_refactor!(G, A0) === G
+        @test G.sym === sym
+        @test rank(G) == 3
+        b0 = A0 * x
+        @test norm(A0 * (G \ b0) - b0) / norm(b0) < 100eps(Float64)
+    end
+
+    @testset "Conversion visits stored entries" begin
+        diagonal = collect(Int32, 1:64)
+        values = CSRConversionProbe.(1:64)
+        A = sparsecsr(diagonal, diagonal, values, 64, 65)
+        ext = Base.get_extension(SparseColumnPivotedQR, :SparseColumnPivotedQRSparseMatricesCSRExt)
+
+        csr_zero_calls[] = 0
+        csc = ext._to_csc(A)
+        @test csr_zero_calls[] == 0
+        @test size(csc) == (64, 65)
+        @test findnz(csc) == (diagonal, diagonal, values)
+    end
 
     @testset "Identity matrix" begin
         n = 8

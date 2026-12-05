@@ -1,7 +1,7 @@
 module SparseColumnPivotedQRSparseMatricesCSRExt
 
 using SparseColumnPivotedQR: SparseColumnPivotedQR
-using SparseArrays: SparseMatrixCSC
+using SparseArrays: findnz, sparse
 using SparseMatricesCSR: SparseMatrixCSR, sparsecsr
 using LinearAlgebra: rank
 using PrecompileTools: PrecompileTools, @setup_workload, @compile_workload
@@ -9,9 +9,10 @@ using PrecompileTools: PrecompileTools, @setup_workload, @compile_workload
 import SparseColumnPivotedQR: scpqr, scpqr_analyze, scpqr_factor, scpqr_refactor!,
     SparseColumnPivotedQRSymbolic, SparseColumnPivotedQRFactorization
 
-# Convert a `SparseMatrixCSR` to the `SparseMatrixCSC` the core operates on, so
-# the core never depends on `SparseMatricesCSR`.
-@inline _to_csc(A::SparseMatrixCSR) = SparseMatrixCSC(A)
+function _to_csc(A::SparseMatrixCSR)
+    rows, cols, values = findnz(A)
+    return sparse(rows, cols, values, size(A)...)
+end
 
 function scpqr_analyze(A::SparseMatrixCSR; ordering::Symbol = :default)
     return scpqr_analyze(_to_csc(A); ordering = ordering)
