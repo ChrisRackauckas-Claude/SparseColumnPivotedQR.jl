@@ -104,6 +104,26 @@ end
         @test findnz(csc) == (diagonal, diagonal, values)
     end
 
+    @testset "Compact zero-based indices" begin
+        wide = SparseMatrixCSR{0}(2, 256, UInt8[0, 1, 2], UInt8[0, 255], [2.0, 3.0])
+        tall = SparseMatrixCSR{0}(
+            256, 2, vcat(UInt8[0], ones(UInt8, 255), UInt8[2]), UInt8[0, 1], [2.0, 3.0]
+        )
+        diagonal = SparseMatrixCSR{0}(
+            127, 127, collect(Int8, 0:127), collect(Int8, 0:126), fill(2.0, 127)
+        )
+        @testset "$case" for (case, A, b, expected_rank) in (
+                ("last column", wide, [2.0, 3.0], 2),
+                ("last row", tall, vcat(2.0, zeros(254), 3.0), 2),
+                ("terminal pointer", diagonal, fill(2.0, 127), 127),
+            )
+            F = scpqr(A; ordering = :natural)
+            @test size(F) == size(A)
+            @test rank(F) == expected_rank
+            @test norm(A * (F \ b) - b) / norm(b) < 100eps(Float64)
+        end
+    end
+
     @testset "Identity matrix" begin
         n = 8
         Acsr = build_csr(Matrix{Float64}(I, n, n))

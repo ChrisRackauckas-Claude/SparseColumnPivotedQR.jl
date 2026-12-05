@@ -1,8 +1,8 @@
 module SparseColumnPivotedQRSparseMatricesCSRExt
 
 using SparseColumnPivotedQR: SparseColumnPivotedQR
-using SparseArrays: findnz, sparse
-using SparseMatricesCSR: SparseMatrixCSR, sparsecsr
+using SparseArrays: nonzeros, nzrange, sparse
+using SparseMatricesCSR: SparseMatrixCSR, colvals, getoffset, sparsecsr
 using LinearAlgebra: rank
 using PrecompileTools: PrecompileTools, @setup_workload, @compile_workload
 
@@ -10,7 +10,16 @@ import SparseColumnPivotedQR: scpqr, scpqr_analyze, scpqr_factor, scpqr_refactor
     SparseColumnPivotedQRSymbolic, SparseColumnPivotedQRFactorization
 
 function _to_csc(A::SparseMatrixCSR)
-    rows, cols, values = findnz(A)
+    values = nonzeros(A)
+    stored_cols = colvals(A)
+    offset = getoffset(A)
+    column_type = promote_type(Int, eltype(stored_cols))
+    rows = Vector{Int}(undef, length(values))
+    cols = Vector{Int}(undef, length(values))
+    for row in axes(A, 1), k in nzrange(A, row)
+        rows[k] = row
+        cols[k] = column_type(stored_cols[k]) + offset
+    end
     return sparse(rows, cols, values, size(A)...)
 end
 
